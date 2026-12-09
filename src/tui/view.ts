@@ -1,4 +1,5 @@
 import { StyledText, dim, white } from "@opentui/core";
+import { safeJsonStringify, sanitizeTerminalText } from "../lib/sanitize.ts";
 import type { TuiContext } from "./types.ts";
 import { isConnectionsView } from "./constants.ts";
 import { hasCachedArgs } from "./args-cache.ts";
@@ -114,20 +115,20 @@ function updateErrorPanel(context: TuiContext): void {
     statusParts.push(`HTTP ${state.error.status}`);
   }
   if (state.error.code) {
-    statusParts.push(`Code: ${state.error.code}`);
+    statusParts.push(`Code: ${sanitizeTerminalText(state.error.code)}`);
   }
   errorStatus.content = statusParts.length > 0 ? statusParts.join("  |  ") : "";
   errorStatus.visible = statusParts.length > 0;
 
   // Show the error message
-  errorMessage.content = state.error.message;
+  errorMessage.content = sanitizeTerminalText(state.error.message, { preserveNewlines: true });
 
   // Show detail if available
   if (state.error.detail) {
     const detailStr =
       typeof state.error.detail === "string"
-        ? state.error.detail
-        : JSON.stringify(state.error.detail, null, 2);
+        ? sanitizeTerminalText(state.error.detail, { preserveNewlines: true })
+        : safeJsonStringify(state.error.detail, 2);
     errorDetail.content = detailStr;
     errorDetail.visible = true;
   } else {

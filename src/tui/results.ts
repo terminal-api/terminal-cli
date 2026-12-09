@@ -1,14 +1,11 @@
 import type { SelectOption } from "@opentui/core";
+import { safeJsonStringify, sanitizeTerminalText } from "../lib/sanitize.ts";
 import type { TuiContext } from "./types.ts";
-import { formatDate, getDisplayValue } from "./format.ts";
+import { formatDate, getDisplayValue, safeToString } from "./format.ts";
 import { isConnectionsView } from "./constants.ts";
 
 function safeString(val: unknown): string {
-  if (val === null || val === undefined) return "N/A";
-  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
-    return String(val);
-  }
-  return JSON.stringify(val);
+  return safeToString(val, "N/A");
 }
 
 export function resultsToOptions(results: unknown[], showConnections: boolean): SelectOption[] {
@@ -16,7 +13,7 @@ export function resultsToOptions(results: unknown[], showConnections: boolean): 
     const record = item as Record<string, unknown>;
 
     if (showConnections) {
-      const id = (record["id"] as string) || `Item ${index + 1}`;
+      const id = record["id"] ? safeString(record["id"]) : `Item ${index + 1}`;
       const provider = getDisplayValue(record["provider"]) || "N/A";
       const status = safeString(record["status"]);
       const syncMode = safeString(record["syncMode"]);
@@ -36,13 +33,14 @@ export function resultsToOptions(results: unknown[], showConnections: boolean): 
 
     const firstName = record["firstName"];
     const lastName = record["lastName"];
-    const name =
+    const rawName =
       (record["name"] as string) ||
       (record["id"] as string) ||
       (typeof firstName === "string" && typeof lastName === "string"
         ? `${firstName} ${lastName}`
         : null) ||
       `Item ${index + 1}`;
+    const name = sanitizeTerminalText(String(rawName)) || `Item ${index + 1}`;
 
     const descParts: string[] = [];
     if (record["status"]) descParts.push(`status: ${safeString(record["status"])}`);
@@ -60,8 +58,9 @@ export function resultsToOptions(results: unknown[], showConnections: boolean): 
     if (record["email"]) descParts.push(`email: ${safeString(record["email"])}`);
 
     return {
-      name: String(name),
-      description: descParts.join(" | ") || JSON.stringify(item).slice(0, 80),
+      name,
+      description:
+        descParts.join(" | ") || sanitizeTerminalText(safeJsonStringify(item)).slice(0, 80),
       value: index,
     };
   });

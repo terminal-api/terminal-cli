@@ -177,4 +177,96 @@ describe("output formatting", () => {
       expect(result).toBe(JSON.stringify(data, null, 2));
     });
   });
+
+  describe("escape-sequence sanitization", () => {
+    const osc52Name = "\x1b]52;c;UFdORUQ=\x07Truck 7";
+    const osc0Plate = "\x1b]0;VEH-TITLE\x07ABC123";
+    const csiColored = "\x1b[31mFord\x1b[0m";
+    const c1Osc = "\u009d52;c;UFdORUQ=\u009cF-150";
+    const oscSt = "\x1b]0;ST-TITLE\x1b\\Safe";
+    const unterminatedEsc = "\x1b]52;c;UNTERMINATED";
+
+    test("table format strips OSC, CSI, and control characters from cells and keys", () => {
+      const data = {
+        results: [
+          {
+            id: "vcl_01LAB",
+            name: osc52Name,
+            make: csiColored,
+            model: c1Osc,
+            licensePlate: osc0Plate,
+            note: `${oscSt}\r\n\x00\x07`,
+            broken: unterminatedEsc,
+          },
+        ],
+      };
+
+      const result = formatOutput(data, { format: "table" });
+      expect(result).toContain("Truck 7");
+      expect(result).toContain("Ford");
+      expect(result).toContain("F-150");
+      expect(result).toContain("ABC123");
+      expect(result).toContain("Safe");
+      expect(result).not.toContain("UFdORUQ=");
+      expect(result).not.toContain("VEH-TITLE");
+      expect(result).not.toContain("ST-TITLE");
+      expect(result).not.toContain("\x1b");
+      expect(result).not.toContain("\x07");
+      expect(result).not.toContain("\u009d");
+      expect(result).not.toContain("\u009c");
+    });
+
+    test("table format sanitizes single-object keys, values, and primitives", () => {
+      const objResult = formatOutput(
+        {
+          "\x1b]0;KEY\x07name": osc52Name,
+          plate: osc0Plate,
+        },
+        { format: "table" },
+      );
+      expect(objResult).toContain("name");
+      expect(objResult).toContain("Truck 7");
+      expect(objResult).toContain("ABC123");
+      expect(objResult).not.toContain("\x1b");
+      expect(objResult).not.toContain("\x07");
+
+      const primResult = formatOutput(osc52Name, { format: "table" });
+      expect(primResult).toBe("Truck 7");
+    });
+
+    test("pretty format strips escape sequences from strings and keys", () => {
+      const data = {
+        "\x1b[31mname\x1b[0m": osc52Name,
+        licensePlate: osc0Plate,
+        model: c1Osc,
+      };
+
+      const result = formatOutput(data, { format: "pretty" });
+      expect(result).toContain('"Truck 7"');
+      expect(result).toContain('"ABC123"');
+      expect(result).toContain('"F-150"');
+      expect(result).not.toContain("UFdORUQ=");
+      expect(result).not.toContain("VEH-TITLE");
+      expect(result).not.toContain("\x07");
+      expect(result).not.toContain("\u009d");
+      expect(result).not.toContain("\u009c");
+    });
+
+    test("json format escapes C0 and C1 control characters while remaining valid JSON", () => {
+      const data = {
+        name: osc52Name,
+        model: c1Osc,
+      };
+
+      const result = formatOutput(data, { format: "json" });
+      expect(result).not.toContain("\x1b");
+      expect(result).not.toContain("\x07");
+      expect(result).not.toContain("\u009d");
+      expect(result).not.toContain("\u009c");
+      expect(result).toContain("\\u001b");
+      expect(result).toContain("\\u009d");
+      expect(result).toContain("\\u009c");
+      expect(JSON.parse(result)).toEqual(data);
+    });
+  });
 });

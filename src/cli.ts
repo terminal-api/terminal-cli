@@ -21,6 +21,7 @@ import {
 } from "./lib/config.ts";
 import { isAdminFeatureEnabled, loginWithGoogle } from "./lib/admin-auth.ts";
 import { print, printError, printSuccess, printInfo, type OutputFormat } from "./lib/output.ts";
+import { safeJsonStringify, sanitizeTerminalText } from "./lib/sanitize.ts";
 import { commandGroups, allCommands, type Command as ApiCommand } from "../generated/index.ts";
 import {
   generateBashCompletions,
@@ -254,7 +255,7 @@ async function handleApiCommand(
     if (error instanceof ClientError) {
       printError(`API Error (${error.status}): ${error.error.message}`);
       if (error.error.detail) {
-        console.error("Detail:", JSON.stringify(error.error.detail, null, 2));
+        console.error("Detail:", safeJsonStringify(error.error.detail, 2));
       }
       process.exit(1);
     }
@@ -289,7 +290,7 @@ async function main(): Promise<void> {
     .action(() => {
       const profileName = program.opts().profile as string | undefined;
       const config = loadConfig(profileName);
-      console.log(JSON.stringify(maskConfigDisplay(config), null, 2));
+      console.log(safeJsonStringify(maskConfigDisplay(config), 2));
     });
 
   configCmd
@@ -372,7 +373,7 @@ async function main(): Promise<void> {
       const profiles = listProfiles();
       for (const profile of profiles) {
         const marker = profile.isDefault ? " (default)" : "";
-        console.log(`${profile.name}${marker}`);
+        console.log(`${sanitizeTerminalText(profile.name)}${marker}`);
       }
     });
 
@@ -386,7 +387,7 @@ async function main(): Promise<void> {
         process.exit(1);
       }
 
-      console.log(JSON.stringify(maskConfigDisplay(profile), null, 2));
+      console.log(safeJsonStringify(maskConfigDisplay(profile), 2));
     });
 
   profileCmd

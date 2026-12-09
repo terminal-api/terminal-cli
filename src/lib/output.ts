@@ -1,3 +1,5 @@
+import { safeJsonStringify, sanitizeTerminalText } from "./sanitize.ts";
+
 export type OutputFormat = "json" | "pretty" | "table";
 
 export interface OutputOptions {
@@ -14,13 +16,13 @@ function colorize(code: string, text: string, enabled: boolean): string {
 export function formatOutput(data: unknown, options: OutputOptions): string {
   switch (options.format) {
     case "json":
-      return JSON.stringify(data, null, 2);
+      return safeJsonStringify(data, 2);
     case "pretty":
       return formatPretty(data);
     case "table":
       return formatTable(data);
     default:
-      return JSON.stringify(data, null, 2);
+      return safeJsonStringify(data, 2);
   }
 }
 
@@ -32,7 +34,7 @@ function formatPretty(data: unknown, indent = 0): string {
   }
 
   if (typeof data === "string") {
-    return `${prefix}${colorize("32", `"${data}"`, STDOUT_COLORS_ENABLED)}`;
+    return `${prefix}${colorize("32", `"${sanitizeTerminalText(data)}"`, STDOUT_COLORS_ENABLED)}`;
   }
 
   if (typeof data === "number" || typeof data === "boolean") {
@@ -58,7 +60,7 @@ function formatPretty(data: unknown, indent = 0): string {
           typeof value === "object" && value !== null
             ? `\n${formatPretty(value, indent + 1)}`
             : ` ${formatPretty(value, 0).trim()}`;
-        const coloredKey = colorize("36", key, STDOUT_COLORS_ENABLED);
+        const coloredKey = colorize("36", sanitizeTerminalText(key), STDOUT_COLORS_ENABLED);
         return `${prefix}  ${coloredKey}:${formattedValue}`;
       })
       .join("\n");
@@ -70,7 +72,7 @@ function formatPretty(data: unknown, indent = 0): string {
     return `${prefix}[function]`;
   }
   if (typeof data === "symbol") {
-    return `${prefix}${data.toString()}`;
+    return `${prefix}${sanitizeTerminalText(data.toString())}`;
   }
   return `${prefix}[unknown]`;
 }
@@ -95,7 +97,7 @@ function formatTable(data: unknown): string {
     return formatObjectAsTable(data as Record<string, unknown>);
   }
 
-  return String(data);
+  return sanitizeTerminalText(String(data));
 }
 
 function getTerminalWidth(): number {
@@ -144,8 +146,11 @@ function formatArrayAsTable(data: unknown[]): string {
 
   // Calculate column widths based on content
   const widths: Record<string, number> = {};
+  const columnLabels: Record<string, string> = {};
   for (const col of columns) {
-    widths[col] = col.length;
+    const label = sanitizeTerminalText(col);
+    columnLabels[col] = label;
+    widths[col] = label.length;
     for (const item of flattenedData) {
       if (item && typeof item === "object") {
         const value = (item as Record<string, unknown>)[col];
@@ -173,7 +178,9 @@ function formatArrayAsTable(data: unknown[]): string {
   }
 
   // Build header
-  const header = visibleColumns.map((col) => col.toUpperCase().padEnd(widths[col] ?? 0)).join("  ");
+  const header = visibleColumns
+    .map((col) => (columnLabels[col] ?? "").toUpperCase().padEnd(widths[col] ?? 0))
+    .join("  ");
   const separator = visibleColumns.map((col) => "-".repeat(widths[col] ?? 0)).join("  ");
 
   // Build rows
@@ -194,15 +201,13 @@ function formatArrayAsTable(data: unknown[]): string {
 }
 
 function formatObjectAsTable(data: Record<string, unknown>): string {
-  const lines: string[] = [];
-  const maxKeyLength = Math.max(...Object.keys(data).map((k) => k.length));
+  const entries = Object.entries(data).map(([key, value]) => ({
+    key: sanitizeTerminalText(key),
+    value: formatCellValue(value),
+  }));
+  const maxKeyLength = Math.max(0, ...entries.map((entry) => entry.key.length));
 
-  for (const [key, value] of Object.entries(data)) {
-    const formattedValue = formatCellValue(value);
-    lines.push(`${key.padEnd(maxKeyLength)}  ${formattedValue}`);
-  }
-
-  return lines.join("\n");
+  return entries.map((entry) => `${entry.key.padEnd(maxKeyLength)}  ${entry.value}`).join("\n");
 }
 
 function formatCellValue(value: unknown): string {
@@ -216,9 +221,9 @@ function formatCellValue(value: unknown): string {
     return "[object]";
   }
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-    return String(value);
+    return sanitizeTerminalText(String(value));
   }
-  return JSON.stringify(value);
+  return sanitizeTerminalText(safeJsonStringify(value));
 }
 
 export function print(data: unknown, options: OutputOptions): void {
@@ -227,15 +232,29 @@ export function print(data: unknown, options: OutputOptions): void {
 }
 
 export function printError(error: Error | string): void {
-  const message = error instanceof Error ? error.message : error;
+  const message = sanitizeTerminalText(error instanceof Error ? error.message : error, {
+    preserveNewlines: true,
+  });
   const label = colorize("31", "Error:", STDERR_COLORS_ENABLED);
   console.error(`${label} ${message}`);
 }
 
 export function printSuccess(message: string): void {
-  console.log(colorize("32", message, STDOUT_COLORS_ENABLED));
+  console.log(
+    colorize(
+      "32",
+      sanitizeTerminalText(message, { preserveNewlines: true }),
+      STDOUT_COLORS_ENABLED,
+    ),
+  );
 }
 
 export function printInfo(message: string): void {
-  console.log(colorize("36", message, STDOUT_COLORS_ENABLED));
+  console.log(
+    colorize(
+      "36",
+      sanitizeTerminalText(message, { preserveNewlines: true }),
+      STDOUT_COLORS_ENABLED,
+    ),
+  );
 }

@@ -1,17 +1,14 @@
 import { StyledText, dim, white } from "@opentui/core";
 import { TerminalClient } from "../lib/client.ts";
 import { loadConfig, saveConfig } from "../lib/config.ts";
+import { sanitizeTerminalText } from "../lib/sanitize.ts";
 import type { TuiContext } from "./types.ts";
-import { formatDate, sidebarSection } from "./format.ts";
+import { formatDate, safeToString, sidebarSection } from "./format.ts";
 import { cancelArgsFlow } from "./args.ts";
 import { getConnectionScopeKey } from "./args-cache.ts";
 
 function safeString(val: unknown): string {
-  if (val === null || val === undefined) return "N/A";
-  if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
-    return String(val);
-  }
-  return JSON.stringify(val);
+  return safeToString(val, "N/A");
 }
 
 export async function fetchConnectionInfo(context: TuiContext): Promise<void> {
@@ -57,7 +54,7 @@ export function updateConnectionDisplay(context: TuiContext): void {
     connectionDisplay.content = new StyledText(chunks);
   } else if (config.connectionToken) {
     const chunks = [
-      ...sidebarSection("Token", `${config.connectionToken.slice(0, 15)}...`),
+      ...sidebarSection("Token", `${sanitizeTerminalText(config.connectionToken).slice(0, 15)}...`),
       dim("\nLoading info..."),
     ];
     connectionDisplay.content = new StyledText(chunks);
@@ -98,7 +95,7 @@ export function setActiveConnection(
   const providerObj = connection["provider"] as Record<string, unknown> | undefined;
   const providerName = safeString(providerObj?.["name"]);
 
-  context.components.statusBar.content = `Active connection set to ${providerName} (${token.slice(0, 15)}...)`;
+  context.components.statusBar.content = `Active connection set to ${providerName} (${sanitizeTerminalText(token).slice(0, 15)}...)`;
 
   context.state.currentView = "commands";
   context.state.results = null;

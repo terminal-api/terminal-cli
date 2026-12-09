@@ -1,5 +1,7 @@
+import { safeJsonStringify } from "../lib/sanitize.ts";
+
 export function formatDetail(item: unknown): string {
-  return JSON.stringify(item, null, 2);
+  return safeJsonStringify(item, 2);
 }
 
 export async function pasteFromClipboard(): Promise<string | null> {
