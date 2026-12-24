@@ -173,6 +173,21 @@ describe("CLI", () => {
       expect(response.results[0].id).toContain("vcl_");
     });
 
+    test("rejects missing values for optional numeric and string options", async () => {
+      for (const flag of ["--limit", "--cursor"]) {
+        const { stderr, exitCode } = await runCli(["list-vehicles", flag]);
+        expect(exitCode).not.toBe(0);
+        expect(stderr).toContain(flag);
+      }
+    });
+
+    test("accepts optional boolean flags with or without a value", async () => {
+      for (const args of [["--raw"], ["--raw", "false"]]) {
+        const { exitCode } = await runCli(["list-vehicles", ...args]);
+        expect(exitCode).toBe(0);
+      }
+    });
+
     test("list-vehicles with --limit", async () => {
       const { stdout, exitCode } = await runCli(["list-vehicles", "--limit", "1"]);
 

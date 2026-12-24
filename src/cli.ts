@@ -598,7 +598,8 @@ async function main(): Promise<void> {
 
     // Add command-specific options from the API spec
     for (const arg of apiCmd.args) {
-      const optionFlag = arg.required ? `--${arg.name} <value>` : `--${arg.name} [value]`;
+      const value = !arg.required && arg.type === "boolean" ? "[value]" : "<value>";
+      const optionFlag = `--${arg.name} ${value}`;
 
       const opt = new Option(optionFlag, arg.description);
 
